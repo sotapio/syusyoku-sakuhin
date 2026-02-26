@@ -1,0 +1,77 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  plan      PlanType @default(FREE)
+  profile   Profile?
+  cards     Card[]
+  exchangedCards  Exchange[]
+  updatedAt DateTime @updatedAt
+}
+
+model Profile {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  
+  name        String
+  bio         String?
+  avatarUrl   String?
+  company     String?
+  phone       String?
+  socialLinks Json?    // { twitter: "...", linkedin: "..." }
+  
+  // These fields are the central "Source of Truth"
+  // Cards will decide which of these to show via VisibilityRules
+  updatedAt   DateTime @updatedAt
+}
+
+model Card {
+  id              String   @id @default(uuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  
+  name            String   // "Work", "Personal"
+  layout          Json     // { elements: [ { type: "text", ... } ] }
+  theme           Json?    // { backgroundColor: "...", accentColor: "..." }
+  
+  // Content overrides (Card-specific data)
+  content         Json?    // { name, company, title, bio, phone, email, socials }
+
+  // Privacy / Disclosure
+  visibilityRules Json     // { showPhone: true, showCompany: false }
+  
+  // Relations for exchanges
+  exchanges       Exchange[]
+  
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Exchange {
+  id              String    @id @default(uuid())
+  userId          String    // The user who COLLECTED the card
+  user            User      @relation(fields: [userId], references: [id])
+  
+  cardId          String    // The card being collected
+  card            Card      @relation(fields: [cardId], references: [id])
+  
+  notes           String?
+  scannedAt       DateTime  @default(now())
+
+  @@unique([userId, cardId]) // Prevent duplicate collection of same card
+}
+
+enum PlanType {
+  FREE
+  PREMIUM
+}
