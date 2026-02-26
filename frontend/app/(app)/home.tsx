@@ -35,6 +35,24 @@ export default function HomeScreen() {
     ]);
   };
 
+  /** APIのJSONフィールドが文字列で返る場合や欠けている場合に正規化する */
+  const normalizeCard = useCallback((raw: any) => {
+    const parse = (v: any) => {
+      if (v == null) return undefined;
+      if (typeof v === 'string') {
+        try { return JSON.parse(v); } catch { return undefined; }
+      }
+      return v;
+    };
+    return {
+      ...raw,
+      layout: parse(raw.layout) ?? raw.layout ?? { elements: [] },
+      theme: parse(raw.theme) ?? raw.theme ?? {},
+      visibilityRules: parse(raw.visibilityRules) ?? raw.visibilityRules ?? {},
+      content: parse(raw.content) ?? raw.content ?? {},
+    };
+  }, []);
+
   const fetchCards = async () => {
     try {
       const response = await fetch(`${API_URL}/api/cards`, {
@@ -42,7 +60,7 @@ export default function HomeScreen() {
       });
       const data = await response.json();
       if (Array.isArray(data)) {
-        setCards(data);
+        setCards(data.map(normalizeCard));
       }
     } catch (error) {
       console.error('Failed to fetch cards', error);
@@ -98,12 +116,21 @@ export default function HomeScreen() {
                 layout={card.layout} 
                 theme={card.theme} 
                 visibilityRules={card.visibilityRules}
-                profileData={{ 
-                  ...(card.content || {}),
-                  // Fallback to user defaults if not in card content (optional)
-                  name: card.content?.name || user?.name, 
-                  email: card.content?.email || user?.email, 
-                }} 
+                profileData={{
+                  name: card.content?.name ?? user?.name ?? '',
+                  company: card.content?.company ?? '',
+                  title: card.content?.title ?? '',
+                  bio: card.content?.bio ?? '',
+                  phone: card.content?.phone ?? '',
+                  email: card.content?.email ?? user?.email ?? '',
+                  avatarUrl: card.content?.avatarUrl ?? null,
+                  socialLinks: {
+                    instagram: card.content?.socialLinks?.instagram ?? '',
+                    x: card.content?.socialLinks?.x ?? '',
+                    github: card.content?.socialLinks?.github ?? '',
+                    website: card.content?.socialLinks?.website ?? '',
+                  },
+                }}
               />
             </View>
           ))

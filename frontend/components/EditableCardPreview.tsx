@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useMemo, useState } from 'react';
+import React, { useCallback, useRef, useMemo, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -213,16 +213,15 @@ function ElementRenderer({
           const py = startY.current + dy;
           const newXPercent = (px / CARD_WIDTH) * 100;
           const newYPercent = (py / CARD_HEIGHT) * 100;
-          const newX = clamp(
-            newXPercent,
-            0,
-            Math.max(0, 100 - el.width)
-          );
-          const newY = clamp(
-            newYPercent,
-            0,
-            Math.max(0, 100 - el.height)
-          );
+          // 境界は「見た目幅」ベースにする（contentSize があればそれを使う）
+          const wPct = contentSize
+            ? (contentSize.width / CARD_WIDTH) * 100
+            : el.width;
+          const hPct = contentSize
+            ? (contentSize.height / CARD_HEIGHT) * 100
+            : el.height;
+          const newX = clamp(newXPercent, 0, Math.max(0, 100 - wPct));
+          const newY = clamp(newYPercent, 0, Math.max(0, 100 - hPct));
           onPositionChange(el.id, newX, newY);
           dragX.flattenOffset();
           dragY.flattenOffset();
@@ -243,6 +242,7 @@ function ElementRenderer({
       el.y,
       el.width,
       el.height,
+      contentSize,
       onPositionChange,
       onDragStateChange,
     ]
@@ -314,6 +314,29 @@ export default function EditableCardPreview({
         : { ...prev, [id]: { width, height } }
     );
   }, []);
+
+  // テキスト系要素の最小幅%（これより細いと一覧で「く...」のように省略される）
+  const MIN_TEXT_WIDTH_PCT = 28;
+  const TEXT_TYPES = ['name', 'company', 'bio', 'phone'];
+
+  // 計測結果をレイアウトの width/height（%）に反映し、右端まで配置可能にする
+  useEffect(() => {
+    const sizes = contentSizes;
+    if (Object.keys(sizes).length === 0) return;
+    const next = layoutElements.map((el) => {
+      const s = sizes[el.id];
+      if (!s) return el;
+      let wPct = (s.width / CARD_WIDTH) * 100;
+      const hPct = (s.height / CARD_HEIGHT) * 100;
+      if (TEXT_TYPES.includes(el.type) && wPct < MIN_TEXT_WIDTH_PCT) {
+        wPct = MIN_TEXT_WIDTH_PCT;
+      }
+      if (el.width === wPct && el.height === hPct) return el;
+      return { ...el, width: wPct, height: hPct };
+    });
+    if (next.every((e, i) => e === layoutElements[i])) return;
+    onLayoutChange(next);
+  }, [contentSizes, layoutElements, onLayoutChange]);
 
   const onPositionChange = useCallback(
     (id: string, x: number, y: number) => {

@@ -79,8 +79,12 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
             end={{ x: 1, y: 1 }}
           />
         ) : null}
-        <View style={customLayoutStyles.cardInner}>
-          {draggableElements.map((el) => (
+        <View style={customLayoutStyles.cardAspectWrap}>
+          <View style={customLayoutStyles.cardInner}>
+          {draggableElements.map((el) => {
+            const isTextEl = ['name', 'company', 'bio', 'phone'].includes(el.type);
+            const minWidthPct = isTextEl ? 28 : undefined;
+            return (
             <View
               key={el.id}
               style={[
@@ -91,6 +95,7 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
                   width: `${el.width}%`,
                   height: `${el.height}%`,
                 },
+                minWidthPct != null && { minWidth: `${minWidthPct}%` },
               ]}
             >
               {el.type === 'avatar' && (
@@ -150,7 +155,9 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
                 </View>
               )}
             </View>
-          ))}
+          );
+          })}
+          </View>
         </View>
       </View>
     );
@@ -310,14 +317,23 @@ const styles = StyleSheet.create({
   },
 });
 
+// 編集プレビュー(EditableCardPreview)と同じ比率。これで % 指定のレイアウトが正しく描画され見切れない
+const CARD_ASPECT = 300 / 420;
+
 const customLayoutStyles = StyleSheet.create({
   cardContainer: {
-    minHeight: 320,
+    minHeight: undefined,
+  },
+  cardAspectWrap: {
+    width: '100%',
+    aspectRatio: CARD_ASPECT,
   },
   cardInner: {
-    flex: 1,
-    minHeight: 280,
-    position: 'relative',
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
   },
   elementBox: {
     position: 'absolute',

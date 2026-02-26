@@ -44,8 +44,8 @@ router.get('/:id', async (req, res) => {
 router.post('/', authenticateToken, async (req, res) => {
     try {
         const userId = req.user?.userId;
-        // layout, theme, visibilityRules are JSON
-        const { name, layout, theme, visibilityRules } = req.body;
+        // layout, theme, visibilityRules, content are JSON
+        const { name, layout, theme, visibilityRules, content } = req.body;
         if (!userId) {
             return res.status(401).json({ error: 'Unauthorized' });
         }
@@ -56,6 +56,7 @@ router.post('/', authenticateToken, async (req, res) => {
                 layout: layout || {},
                 theme: theme || { backgroundColor: '#ffffff', textColor: '#000000' },
                 visibilityRules: visibilityRules || { showName: true },
+                content: content ?? {},
             },
         });
         res.status(201).json(card);
@@ -70,7 +71,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
     try {
         const userId = req.user?.userId;
         const { id } = req.params;
-        const { name, layout, theme, visibilityRules } = req.body;
+        const { name, layout, theme, visibilityRules, content } = req.body;
         // Verify ownership
         const existingCard = await prisma.card.findUnique({ where: { id } });
         if (!existingCard || existingCard.userId !== userId) {
@@ -83,6 +84,7 @@ router.put('/:id', authenticateToken, async (req, res) => {
                 layout,
                 theme,
                 visibilityRules,
+                ...(content !== undefined && { content }),
             },
         });
         res.json(updatedCard);
