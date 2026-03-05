@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import Card from '../../components/Card';
+import Card, { CARD_ASPECT } from '../../components/Card';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function HomeScreen() {
@@ -112,6 +112,7 @@ export default function HomeScreen() {
                    <Ionicons name="trash-outline" size={20} color="#EF4444" />
                  </TouchableOpacity>
               </View>
+              <View style={styles.cardAspectWrapper}>
               <Card 
                 layout={card.layout} 
                 theme={card.theme} 
@@ -132,6 +133,7 @@ export default function HomeScreen() {
                   },
                 }}
               />
+              </View>
             </View>
           ))
         )}
@@ -226,5 +228,9 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#64748B',
+  },
+  cardAspectWrapper: {
+    width: '100%',
+    aspectRatio: CARD_ASPECT,
   },
 });

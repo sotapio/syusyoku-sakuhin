@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { CardTheme } from './Card';
 import type { DraggableLayoutElement } from './Card';
+import { STAMPS } from '../constants/Stamps';
 
 const CARD_WIDTH = 300;
 const CARD_HEIGHT = 420;
@@ -39,6 +40,9 @@ type EditableCardPreviewProps = {
   onLayoutChange: (elements: DraggableLayoutElement[]) => void;
   /** ドラッグ開始/終了時に呼ぶ（親で ScrollView の scrollEnabled を切り替える用） */
   onDragStateChange?: (active: boolean) => void;
+  /** タップ/ドラッグ開始した要素を選択扱いにする */
+  onSelectElementId?: (id: string) => void;
+  selectedElementId?: string | null;
 };
 
 /** 要素の見た目だけを描画（計測用・表示用の両方で使用） */
@@ -55,13 +59,17 @@ function ElementContent({
 }) {
   const textColor = theme.textColor || '#000000';
   const accentColor = theme.accentColor || '#0EA5E9';
+  const fontFamilyStyle = theme.fontFamily ? { fontFamily: theme.fontFamily } : null;
   switch (el.type) {
     case 'avatar':
+      const avatarSize = el.size || 64;
+      const avatarRadius =
+        el.shape === 'square' ? 0 : el.shape === 'rounded' ? Math.round(avatarSize * 0.22) : 999;
       return (
         <View
           style={[
             styles.avatarWrap,
-            { borderColor: accentColor, width: 64, height: 64 },
+            { borderColor: accentColor, width: avatarSize, height: avatarSize, borderRadius: avatarRadius },
           ]}
         >
           {profileData?.avatarUrl ? (
@@ -82,6 +90,7 @@ function ElementContent({
           <Text
             style={[
               styles.nameText,
+              fontFamilyStyle,
               { color: textColor, fontSize: el.fontSize || 18 },
             ]}
             numberOfLines={1}
@@ -96,6 +105,7 @@ function ElementContent({
           <Text
             style={[
               styles.companyText,
+              fontFamilyStyle,
               { color: textColor, fontSize: el.fontSize || 12 },
             ]}
             numberOfLines={1}
@@ -114,6 +124,7 @@ function ElementContent({
           <Text
             style={[
               styles.bioText,
+              fontFamilyStyle,
               { color: textColor, fontSize: el.fontSize || 12 },
             ]}
             numberOfLines={4}
@@ -129,6 +140,7 @@ function ElementContent({
           <Text
             style={[
               styles.phoneText,
+              fontFamilyStyle,
               { color: textColor, fontSize: el.fontSize || 12 },
             ]}
             numberOfLines={1}
@@ -139,25 +151,66 @@ function ElementContent({
           </Text>
         </View>
       );
+    case 'email':
+      return (
+        <View style={[styles.phoneRow, styles.textRowWrap]}>
+          <Ionicons name="mail-outline" size={16} color={accentColor} />
+          <Text
+            style={[
+              styles.phoneText,
+              fontFamilyStyle,
+              { color: textColor, fontSize: el.fontSize || 12 },
+            ]}
+            numberOfLines={1}
+          >
+            {visibilityRules?.showEmail !== false && profileData?.email
+              ? profileData.email
+              : ''}
+          </Text>
+        </View>
+      );
     case 'socials': {
       const socials = profileData?.socialLinks || {};
+      const iconSize = el.size || 20;
       return (
         <View style={[styles.socialRow, styles.textRowWrap]}>
           {socials.instagram ? (
-            <Ionicons name="logo-instagram" size={20} color={textColor} />
+            <Ionicons name="logo-instagram" size={iconSize} color={textColor} />
           ) : null}
           {socials.x ? (
-            <Ionicons name="logo-twitter" size={20} color={textColor} />
+            <Ionicons name="logo-twitter" size={iconSize} color={textColor} />
           ) : null}
           {socials.github ? (
-            <Ionicons name="logo-github" size={20} color={textColor} />
+            <Ionicons name="logo-github" size={iconSize} color={textColor} />
           ) : null}
           {socials.website ? (
-            <Ionicons name="globe-outline" size={20} color={textColor} />
+            <Ionicons name="globe-outline" size={iconSize} color={textColor} />
           ) : null}
         </View>
       );
     }
+    case 'stamp':
+      return (
+        <View style={styles.textRowWrap}>
+          <View
+            style={[
+              styles.stampBadge,
+            ]}
+          >
+            {(() => {
+              const c = STAMPS.find((s) => s.id === el.stampId) ?? STAMPS[0];
+              if (!c) return null;
+              return (
+                <Ionicons
+                  name={c.icon as any}
+                  size={el.size || 24}
+                  color={textColor}
+                />
+              );
+            })()}
+          </View>
+        </View>
+      );
     default:
       return null;
   }
@@ -171,6 +224,8 @@ function ElementRenderer({
   contentSize,
   onPositionChange,
   onDragStateChange,
+  onSelectElementId,
+  selectedElementId,
 }: {
   el: DraggableLayoutElement;
   theme: CardTheme;
@@ -179,11 +234,14 @@ function ElementRenderer({
   contentSize: { width: number; height: number } | null;
   onPositionChange: (id: string, x: number, y: number) => void;
   onDragStateChange?: (active: boolean) => void;
+  onSelectElementId?: (id: string) => void;
+  selectedElementId?: string | null;
 }) {
   const dragX = useRef(new Animated.Value(0)).current;
   const dragY = useRef(new Animated.Value(0)).current;
   const startX = useRef(0);
   const startY = useRef(0);
+  const isSelected = selectedElementId === el.id;
 
   const panResponder = useMemo(
     () =>
@@ -193,6 +251,7 @@ function ElementRenderer({
         onMoveShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponderCapture: () => true,
         onPanResponderGrant: () => {
+          onSelectElementId?.(el.id);
           onDragStateChange?.(true);
           startX.current = (el.x / 100) * CARD_WIDTH;
           startY.current = (el.y / 100) * CARD_HEIGHT;
@@ -245,6 +304,7 @@ function ElementRenderer({
       contentSize,
       onPositionChange,
       onDragStateChange,
+      onSelectElementId,
     ]
   );
 
@@ -255,6 +315,7 @@ function ElementRenderer({
     <Animated.View
       style={[
         styles.elementBox,
+        isSelected && styles.selectedOutline,
         {
           left: leftPx,
           top: topPx,
@@ -302,6 +363,8 @@ export default function EditableCardPreview({
   layoutElements,
   onLayoutChange,
   onDragStateChange,
+  onSelectElementId,
+  selectedElementId,
 }: EditableCardPreviewProps) {
   const layoutRef = useRef(layoutElements);
   layoutRef.current = layoutElements;
@@ -317,7 +380,7 @@ export default function EditableCardPreview({
 
   // テキスト系要素の最小幅%（これより細いと一覧で「く...」のように省略される）
   const MIN_TEXT_WIDTH_PCT = 28;
-  const TEXT_TYPES = ['name', 'company', 'bio', 'phone'];
+  const TEXT_TYPES = ['name', 'company', 'bio', 'phone', 'email'];
 
   // 計測結果をレイアウトの width/height（%）に反映し、右端まで配置可能にする
   useEffect(() => {
@@ -394,6 +457,8 @@ export default function EditableCardPreview({
             contentSize={contentSizes[el.id] ?? null}
             onPositionChange={onPositionChange}
             onDragStateChange={onDragStateChange}
+            onSelectElementId={onSelectElementId}
+            selectedElementId={selectedElementId}
           />
         ))}
       </View>
@@ -436,6 +501,13 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     flexShrink: 0,
   },
+  selectedOutline: {
+    borderWidth: 1,
+    borderColor: '#0EA5E9',
+    borderStyle: 'dashed',
+    borderRadius: 10,
+    padding: 2,
+  },
   draggableContent: {
     alignSelf: 'flex-start',
     flexShrink: 0,
@@ -460,8 +532,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 2,
     overflow: 'hidden',
-    maxWidth: 80,
-    maxHeight: 80,
   },
   avatarImg: {
     width: '100%',
@@ -492,6 +562,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     alignItems: 'center',
+  },
+  stampBadge: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   hint: {
     position: 'absolute',

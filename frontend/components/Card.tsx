@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet, Image, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { STAMPS } from '../constants/Stamps';
 
 export type CardElement = {
   type: 'text' | 'image' | 'link' | 'social' | 'spacer';
@@ -14,21 +15,28 @@ export type CardElement = {
 /** ドラッグで配置する要素。x,y,width,height はカード内の割合（0-100） */
 export type DraggableLayoutElement = {
   id: string;
-  type: 'avatar' | 'name' | 'company' | 'bio' | 'phone' | 'socials';
+  type: 'avatar' | 'name' | 'company' | 'bio' | 'phone' | 'email' | 'socials' | 'stamp';
   x: number;
   y: number;
   width: number;
   height: number;
   fontSize?: number;
+  /** avatar / socials / stamp で使用するサイズ(px) */
+  size?: number;
+  /** avatar: 形状 */
+  shape?: 'circle' | 'rounded' | 'square';
+  /** stamp: 参照ID */
+  stampId?: string;
 };
 
 export const DEFAULT_DRAGGABLE_LAYOUT: DraggableLayoutElement[] = [
-  { id: 'avatar', type: 'avatar', x: 5, y: 5, width: 22, height: 22, fontSize: 14 },
+  { id: 'avatar', type: 'avatar', x: 5, y: 5, width: 22, height: 22, fontSize: 14, size: 64, shape: 'circle' },
   { id: 'name', type: 'name', x: 32, y: 5, width: 63, height: 12, fontSize: 20 },
   { id: 'company', type: 'company', x: 32, y: 18, width: 63, height: 10, fontSize: 14 },
   { id: 'bio', type: 'bio', x: 5, y: 30, width: 90, height: 22, fontSize: 13 },
   { id: 'phone', type: 'phone', x: 5, y: 55, width: 90, height: 10, fontSize: 14 },
-  { id: 'socials', type: 'socials', x: 5, y: 68, width: 90, height: 18, fontSize: 14 },
+  { id: 'email', type: 'email', x: 5, y: 63, width: 90, height: 10, fontSize: 14 },
+  { id: 'socials', type: 'socials', x: 5, y: 74, width: 90, height: 18, fontSize: 14, size: 20 },
 ];
 
 export type CardTheme = {
@@ -58,6 +66,7 @@ type CardProps = {
 function Card({ layout, theme, profileData, visibilityRules, editable = false }: CardProps) {
   const textColor = theme.textColor || '#000000';
   const accentColor = theme.accentColor || '#0EA5E9';
+  const fontFamilyStyle = theme.fontFamily ? { fontFamily: theme.fontFamily } : null;
   const visible = {
     showCompany: visibilityRules?.showCompany ?? true,
     showPhone: visibilityRules?.showPhone ?? true,
@@ -82,8 +91,11 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
         <View style={customLayoutStyles.cardAspectWrap}>
           <View style={customLayoutStyles.cardInner}>
           {draggableElements.map((el) => {
-            const isTextEl = ['name', 'company', 'bio', 'phone'].includes(el.type);
+            const isTextEl = ['name', 'company', 'bio', 'phone', 'email'].includes(el.type);
             const minWidthPct = isTextEl ? 28 : undefined;
+            const avatarSize = el.size || 64;
+            const avatarRadius =
+              el.shape === 'square' ? 0 : el.shape === 'rounded' ? Math.round(avatarSize * 0.22) : 999;
             return (
             <View
               key={el.id}
@@ -99,7 +111,12 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
               ]}
             >
               {el.type === 'avatar' && (
-                <View style={[styles.avatarContainer, { borderColor: accentColor }]}>
+                <View
+                  style={[
+                    customLayoutStyles.avatarBox,
+                    { borderColor: accentColor, borderRadius: avatarRadius },
+                  ]}
+                >
                   {profileData?.avatarUrl ? (
                     <Image source={{ uri: profileData.avatarUrl }} style={styles.avatar} />
                   ) : (
@@ -110,48 +127,73 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
                 </View>
               )}
               {el.type === 'name' && (
-                <Text style={[styles.name, { color: textColor, fontSize: el.fontSize || 18 }]} numberOfLines={1}>
+                <Text style={[styles.name, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 18 }]} numberOfLines={1}>
                   {profileData?.name || '名前なし'}
                 </Text>
               )}
               {el.type === 'company' && (
-                <Text style={[styles.company, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>
+                <Text style={[styles.company, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>
                   {visible.showCompany && profileData?.company ? [profileData.company, profileData?.title].filter(Boolean).join(' | ') : profileData?.title || ''}
                 </Text>
               )}
               {el.type === 'bio' && (
-                <Text style={[styles.bio, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={3}>
+                <Text style={[styles.bio, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={3}>
                   {profileData?.bio || ''}
                 </Text>
               )}
               {el.type === 'phone' && visible.showPhone && profileData?.phone && (
                 <TouchableOpacity onPress={() => Linking.openURL(`tel:${profileData.phone}`)} style={styles.infoRow}>
                   <Ionicons name="call-outline" size={18} color={accentColor} />
-                  <Text style={[styles.infoText, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>{profileData.phone}</Text>
+                  <Text style={[styles.infoText, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>{profileData.phone}</Text>
+                </TouchableOpacity>
+              )}
+              {el.type === 'email' && visible.showEmail && profileData?.email && (
+                <TouchableOpacity onPress={() => Linking.openURL(`mailto:${profileData.email}`)} style={styles.infoRow}>
+                  <Ionicons name="mail-outline" size={18} color={accentColor} />
+                  <Text style={[styles.infoText, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>{profileData.email}</Text>
                 </TouchableOpacity>
               )}
               {el.type === 'socials' && (
                 <View style={styles.socialRow}>
                   {socials.instagram ? (
                     <TouchableOpacity onPress={() => Linking.openURL(`https://instagram.com/${socials.instagram}`)}>
-                      <Ionicons name="logo-instagram" size={22} color={textColor} />
+                      <Ionicons name="logo-instagram" size={el.size || 22} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
                   {socials.x ? (
                     <TouchableOpacity onPress={() => Linking.openURL(`https://x.com/${socials.x}`)}>
-                      <Ionicons name="logo-twitter" size={22} color={textColor} />
+                      <Ionicons name="logo-twitter" size={el.size || 22} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
                   {socials.github ? (
                     <TouchableOpacity onPress={() => Linking.openURL(`https://github.com/${socials.github}`)}>
-                      <Ionicons name="logo-github" size={22} color={textColor} />
+                      <Ionicons name="logo-github" size={el.size || 22} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
                   {socials.website ? (
                     <TouchableOpacity onPress={() => Linking.openURL(socials.website)}>
-                      <Ionicons name="globe-outline" size={22} color={textColor} />
+                      <Ionicons name="globe-outline" size={el.size || 22} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
+                </View>
+              )}
+              {el.type === 'stamp' && (
+                <View
+                  style={[
+                    styles.stampBadge,
+                  ]}
+                >
+                  {(() => {
+                    const c = STAMPS.find((s) => s.id === el.stampId) ?? STAMPS[0];
+                    if (!c) return null;
+                    return (
+                      <Ionicons
+                        name={c.icon as any}
+                        size={el.size || 24}
+                        color={textColor}
+                      />
+                    );
+                  })()}
                 </View>
               )}
             </View>
@@ -178,7 +220,7 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
         </View>
         
         <View style={styles.headerText}>
-          <Text style={[styles.name, { color: textColor }]}>{profileData?.name || '名前なし'}</Text>
+          <Text style={[styles.name, fontFamilyStyle, { color: textColor }]}>{profileData?.name || '名前なし'}</Text>
           {profileData?.company && visible.showCompany && (
              <Text style={[styles.company, { color: textColor, opacity: 0.7 }]}>
                {profileData.company}
@@ -193,7 +235,7 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
 
       {/* Bio */}
       {profileData?.bio && (
-        <Text style={[styles.bio, { color: textColor }]}>{profileData.bio}</Text>
+        <Text style={[styles.bio, fontFamilyStyle, { color: textColor }]}>{profileData.bio}</Text>
       )}
 
       {/* Info Rows */}
@@ -201,7 +243,13 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
         {profileData?.phone && visible.showPhone && (
           <TouchableOpacity onPress={() => Linking.openURL(`tel:${profileData.phone}`)} style={styles.infoRow}>
             <Ionicons name="call-outline" size={20} color={accentColor} />
-            <Text style={[styles.infoText, { color: textColor }]}>{profileData.phone}</Text>
+            <Text style={[styles.infoText, fontFamilyStyle, { color: textColor }]}>{profileData.phone}</Text>
+          </TouchableOpacity>
+        )}
+        {profileData?.email && visible.showEmail && (
+          <TouchableOpacity onPress={() => Linking.openURL(`mailto:${profileData.email}`)} style={styles.infoRow}>
+            <Ionicons name="mail-outline" size={20} color={accentColor} />
+            <Text style={[styles.infoText, fontFamilyStyle, { color: textColor }]}>{profileData.email}</Text>
           </TouchableOpacity>
         )}
         {/* Social Links */}
@@ -310,19 +358,28 @@ const styles = StyleSheet.create({
   infoText: {
     fontSize: 14,
   },
+  stampText: {
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+  },
   socialRow: {
     flexDirection: 'row',
     gap: 16,
     marginTop: 12,
   },
+  stampBadge: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
 
-// 編集プレビュー(EditableCardPreview)と同じ比率。これで % 指定のレイアウトが正しく描画され見切れない
-const CARD_ASPECT = 300 / 420;
+// 編集プレビュー(EditableCardPreview)と同じ比率。ホームとプレビューで縦横を統一
+export const CARD_ASPECT = 300 / 420; // 300 : 420
 
 const customLayoutStyles = StyleSheet.create({
   cardContainer: {
     minHeight: undefined,
+    padding: 0, // プレビューと同じ比率で見切れないように余白なし
   },
   cardAspectWrap: {
     width: '100%',
@@ -339,6 +396,12 @@ const customLayoutStyles = StyleSheet.create({
     position: 'absolute',
     justifyContent: 'center',
     alignItems: 'flex-start',
+  },
+  avatarBox: {
+    width: '100%',
+    height: '100%',
+    borderWidth: 2,
+    overflow: 'hidden',
   },
 });
 
