@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
 import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Image } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../../context/AuthContext';
 import Card, { CardTheme, DEFAULT_DRAGGABLE_LAYOUT } from '../../../components/Card';
 import EditableCardPreview from '../../../components/EditableCardPreview';
@@ -8,6 +9,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { API_URL } from '../../../constants/Config';
 import * as ImagePicker from 'expo-image-picker';
 import { STAMPS, getStampLabel, getStampConfig } from '../../../constants/Stamps';
+
+const HEADER_TOP_EXTRA = 12;
 
 // Predefined themes for MVP
 const THEMES: { name: string; theme: CardTheme }[] = [
@@ -68,6 +71,7 @@ function resolveFontFamily(fontKey: FontKey) {
 }
 
 export default function CreateCardScreen() {
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, token } = useAuth();
   
@@ -237,7 +241,7 @@ export default function CreateCardScreen() {
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + HEADER_TOP_EXTRA }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="#1E293B" />
         </TouchableOpacity>
@@ -728,7 +732,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 60,
     paddingBottom: 16,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Alert, Dimensions, Share } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -9,8 +10,10 @@ import { API_URL } from '../../constants/Config';
 
 // Screen Dimensions
 const { width } = Dimensions.get('window');
+const TOP_EXTRA = 16;
 
 export default function ExchangeScreen() {
+  const insets = useSafeAreaInsets();
   const { user, token } = useAuth();
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<'share' | 'scan'>('share');
@@ -155,7 +158,7 @@ export default function ExchangeScreen() {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top + TOP_EXTRA }]}>
       {/* Custom Tab Bar */}
       <View style={styles.tabBar}>
         <TouchableOpacity 
@@ -183,7 +186,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FFFFFF',
-    paddingTop: 50, // Safe area
   },
   tabBar: {
     flexDirection: 'row',

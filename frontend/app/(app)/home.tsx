@@ -5,10 +5,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card, { CARD_ASPECT } from '../../components/Card';
 import { Ionicons } from '@expo/vector-icons';
 
+const TOP_EXTRA = 16; // ステータスバー下の余白
+
 export default function HomeScreen() {
+  const insets = useSafeAreaInsets();
   const { user, token, signOut } = useAuth();
   const router = useRouter();
   const [cards, setCards] = useState<any[]>([]);
@@ -87,7 +91,7 @@ export default function HomeScreen() {
         style={styles.background}
       />
       
-      <View style={styles.header}>
+      <View style={[styles.header, { paddingTop: insets.top + TOP_EXTRA }]}>
         <Text style={styles.greeting}>こんにちは、{user?.name}さん</Text>
         <Text style={styles.subtitle}>あなたの名刺</Text>
       </View>
@@ -164,7 +168,6 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   header: {
-    paddingTop: 60,
     paddingHorizontal: 24,
     paddingBottom: 24,
   },

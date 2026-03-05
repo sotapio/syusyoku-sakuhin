@@ -2,10 +2,12 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '../context/AuthContext';
 
 export default function RootLayout() {
   return (
+    <SafeAreaProvider>
     <GestureHandlerRootView style={styles.container}>
     <AuthProvider>
       <View style={styles.container}>
@@ -24,6 +26,7 @@ export default function RootLayout() {
       </View>
     </AuthProvider>
     </GestureHandlerRootView>
+    </SafeAreaProvider>
   );
 }
 
