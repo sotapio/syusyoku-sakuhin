@@ -10,6 +10,8 @@ import Card, { CARD_ASPECT } from '../../components/Card';
 import { Ionicons } from '@expo/vector-icons';
 
 const TOP_EXTRA = 16; // ステータスバー下の余白
+const TAB_BAR_HEIGHT = 84; // タブバー基準高さ（_layout と一致）
+const SCROLL_BOTTOM_EXTRA = 28; // タブバー上に十分な余白
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -97,7 +99,10 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView 
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: insets.bottom + TAB_BAR_HEIGHT + SCROLL_BOTTOM_EXTRA },
+        ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
         {cards.length === 0 ? (

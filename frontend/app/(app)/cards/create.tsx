@@ -11,6 +11,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { STAMPS, getStampLabel, getStampConfig } from '../../../constants/Stamps';
 
 const HEADER_TOP_EXTRA = 12;
+const TAB_BAR_HEIGHT = 84;
+const SCROLL_BOTTOM_EXTRA = 32;
 
 // Predefined themes for MVP
 const THEMES: { name: string; theme: CardTheme }[] = [
@@ -278,7 +280,10 @@ export default function CreateCardScreen() {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
       >
         <ScrollView
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: insets.bottom + TAB_BAR_HEIGHT + SCROLL_BOTTOM_EXTRA },
+          ]}
           scrollEnabled={!previewDragging}
         >
           {step === 1 ? (

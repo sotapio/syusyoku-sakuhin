@@ -1,7 +1,7 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
-import { Platform, StyleSheet } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function AppLayout() {
@@ -29,7 +29,10 @@ export default function AppLayout() {
         },
         tabBarBackground: () => (
           Platform.OS === 'ios' ? (
-            <BlurView intensity={80} style={StyleSheet.absoluteFill} tint="light" />
+            <>
+              <BlurView intensity={100} style={StyleSheet.absoluteFill} tint="light" />
+              <View style={[StyleSheet.absoluteFill, styles.tabBarOverlay]} />
+            </>
           ) : undefined
         ),
       }}
@@ -77,5 +80,8 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -2 },
     shadowOpacity: 0.1,
     shadowRadius: 8,
+  },
+  tabBarOverlay: {
+    backgroundColor: 'rgba(255, 255, 255, 0.65)',
   },
 });
