@@ -15,7 +15,7 @@ const SCROLL_BOTTOM_EXTRA = 28; // タブバー上に十分な余白
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { user, token, signOut } = useAuth();
+  const { user, token } = useAuth();
   const router = useRouter();
   const [cards, setCards] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
@@ -152,10 +152,6 @@ export default function HomeScreen() {
               <Text style={styles.createButtonText}>+ 新しい名刺を作成</Text>
             </TouchableOpacity>
         )}
-
-        <TouchableOpacity onPress={signOut} style={styles.signOutButton}>
-          <Text style={styles.signOutText}>ログアウト</Text>
-        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -214,14 +210,6 @@ const styles = StyleSheet.create({
   createButtonText: {
     color: '#FFFFFF',
     fontWeight: '600',
-  },
-  signOutButton: {
-    alignSelf: 'center',
-    padding: 16,
-    marginTop: 20,
-  },
-  signOutText: {
-    color: '#EF4444',
   },
   cardWrapper: {
     marginBottom: 24,

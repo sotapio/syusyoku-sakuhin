@@ -84,7 +84,7 @@ export default function CreateCardScreen() {
   const [fontKey, setFontKey] = useState<FontKey>('system');
   const [selectedElementId, setSelectedElementId] = useState<string | null>('name');
 
-  // Content Fields
+  // Content Fields（初期値は AuthContext、プロフィール取得後に上書き）
   const [content, setContent] = useState({
     name: user?.name || '',
     company: '',
@@ -100,6 +100,39 @@ export default function CreateCardScreen() {
       website: '',
     }
   });
+
+  // マイページのプロフィールを「名刺のデフォルト」として読み込み
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}/api/profile`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok || cancelled) return;
+        const profile = await res.json();
+        const social = profile.socialLinks || {};
+        setContent((prev) => ({
+          ...prev,
+          name: profile.name ?? prev.name,
+          company: profile.company ?? prev.company,
+          bio: profile.bio ?? prev.bio,
+          phone: profile.phone ?? prev.phone,
+          avatarUrl: profile.avatarUrl ?? prev.avatarUrl,
+          socialLinks: {
+            instagram: social.instagram ?? prev.socialLinks.instagram,
+            x: social.x ?? social.twitter ?? prev.socialLinks.x,
+            github: social.github ?? prev.socialLinks.github,
+            website: social.website ?? prev.socialLinks.website,
+          },
+        }));
+      } catch (_e) {
+        // プロフィール未設定などは無視
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [token]);
 
   const [visibilityRules, setVisibilityRules] = useState({
     showCompany: true,
@@ -291,6 +324,9 @@ export default function CreateCardScreen() {
               {/* Settings Section: Content */}
               <View style={styles.formSection}>
                 <Text style={styles.sectionLabel}>プロフィール情報</Text>
+                <Text style={styles.profileHint}>
+                  マイページで登録した内容がここに反映されます。名刺ごとに変更もできます。
+                </Text>
 
                 {/* Avatar Picker */}
                 <View style={styles.avatarPickerContainer}>
@@ -774,6 +810,11 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginBottom: 16,
     marginTop: 8,
+  },
+  profileHint: {
+    fontSize: 12,
+    color: '#94A3B8',
+    marginBottom: 12,
   },
   previewContainer: {
     marginBottom: 32,

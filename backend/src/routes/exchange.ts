@@ -6,6 +6,35 @@ import type { Response } from 'express';
 
 const router = Router();
 
+// GET /api/exchange - List exchanges (cards I received)
+router.get('/', authenticateToken, async (req: AuthRequest, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+    if (!userId) return res.status(401).json({ error: '認証されていません' });
+
+    const exchanges = await prisma.exchange.findMany({
+      where: { userId },
+      orderBy: { scannedAt: 'desc' },
+      include: {
+        card: {
+          include: {
+            user: {
+              include: {
+                profile: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    res.json(exchanges);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'サーバーエラー' });
+  }
+});
+
 // POST /api/exchange/connect
 // Connect with another user's card
 router.post('/connect', authenticateToken, async (req: AuthRequest, res: Response) => {

@@ -65,6 +65,20 @@ export default function AppLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="add-circle-outline" size={size} color={color} />,
         }}
       />
+      <Tabs.Screen
+        name="terms"
+        options={{
+          href: null,
+          title: '利用規約',
+        }}
+      />
+      <Tabs.Screen
+        name="privacy"
+        options={{
+          href: null,
+          title: 'プライバシーポリシー',
+        }}
+      />
     </Tabs>
   );
 }
