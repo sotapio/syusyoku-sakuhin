@@ -17,6 +17,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as ImagePicker from 'expo-image-picker';
 import Card, { CARD_ASPECT } from '../../components/Card';
 
 const TAB_BAR_HEIGHT = 84;
@@ -81,11 +82,26 @@ export default function ProfileScreen() {
   const [editSocialGithub, setEditSocialGithub] = useState('');
   const [editSocialWebsite, setEditSocialWebsite] = useState('');
 
+  const pickAvatarImage = useCallback(async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.5,
+      base64: true,
+    });
+    if (!result.canceled) {
+      const base64Img = `data:image/jpeg;base64,${result.assets[0].base64}`;
+      setEditAvatarUrl(base64Img);
+    }
+  }, []);
+
   const loadProfile = useCallback(async () => {
-    if (!token) return;
+    const t = token?.trim();
+    if (!t) return;
     try {
       const res = await fetch(`${API_URL}/api/profile`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${t}` },
       });
       if (res.ok) {
         const data = await res.json();
@@ -108,10 +124,11 @@ export default function ProfileScreen() {
   }, [token]);
 
   const loadCardsCount = useCallback(async () => {
-    if (!token) return;
+    const t = token?.trim();
+    if (!t) return;
     try {
       const res = await fetch(`${API_URL}/api/cards`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${t}` },
       });
       if (res.ok) {
         const data = await res.json();
@@ -123,10 +140,11 @@ export default function ProfileScreen() {
   }, [token]);
 
   const loadExchanges = useCallback(async () => {
-    if (!token) return;
+    const t = token?.trim();
+    if (!t) return;
     try {
       const res = await fetch(`${API_URL}/api/exchange`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${t}` },
       });
       if (res.ok) {
         const data = await res.json();
@@ -157,13 +175,17 @@ export default function ProfileScreen() {
   };
 
   const saveProfile = async () => {
-    if (!token) return;
+    const t = token?.trim();
+    if (!t) {
+      Alert.alert('エラー', 'ログインし直してください');
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch(`${API_URL}/api/profile`, {
         method: 'PUT',
         headers: {
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${t}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -183,10 +205,21 @@ export default function ProfileScreen() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.error || '保存に失敗しました');
+        const msg = err.error || '保存に失敗しました';
+        if (res.status === 403 && err.error === 'Invalid token') {
+          Alert.alert(
+            'セッション期限切れ',
+            'セッションの有効期限が切れました。再度ログインしてください。',
+            [{ text: 'OK', onPress: () => signOut() }]
+          );
+          return;
+        }
+        throw new Error(msg);
       }
       const updated = await res.json();
-      setProfile(updated);
+      const savedAvatarUrl = updated.avatarUrl ?? (editAvatarUrl || null);
+      setProfile((prev) => ({ ...prev, ...updated, avatarUrl: savedAvatarUrl }));
+      setEditAvatarUrl(savedAvatarUrl ?? '');
       setEditing(false);
     } catch (e: any) {
       Alert.alert('エラー', e.message || '保存に失敗しました');
@@ -241,15 +274,46 @@ export default function ProfileScreen() {
         {/* Identity zone */}
         <View style={styles.header}>
           <View style={styles.avatarRow}>
-            {displayProfile.avatarUrl ? (
-              <Image
-                source={{ uri: displayProfile.avatarUrl }}
-                style={styles.avatar}
-              />
+            {editing ? (
+              <TouchableOpacity
+                onPress={pickAvatarImage}
+                onLongPress={() => setEditAvatarUrl('')}
+                activeOpacity={0.8}
+                style={styles.avatarTouchable}
+              >
+                {(() => {
+                  const headerAvatarUrl = editAvatarUrl || displayProfile.avatarUrl;
+                  return headerAvatarUrl ? (
+                    <Image
+                      key={headerAvatarUrl.startsWith('data:') ? `edit-data-${headerAvatarUrl.length}` : headerAvatarUrl}
+                      source={{ uri: headerAvatarUrl }}
+                      style={styles.avatar}
+                    />
+                  ) : (
+                    <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                      <Ionicons name="camera" size={36} color="#94A3B8" />
+                      <Text style={styles.avatarTapHint}>タップで変更</Text>
+                    </View>
+                  );
+                })()}
+              </TouchableOpacity>
             ) : (
-              <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                <Ionicons name="person" size={40} color="#94A3B8" />
-              </View>
+              <>
+                {(() => {
+                  const headerAvatarUrl = displayProfile.avatarUrl;
+                  return headerAvatarUrl ? (
+                    <Image
+                      key={headerAvatarUrl.startsWith('data:') ? `data-${headerAvatarUrl.length}` : headerAvatarUrl}
+                      source={{ uri: headerAvatarUrl }}
+                      style={styles.avatar}
+                    />
+                  ) : (
+                    <View style={[styles.avatar, styles.avatarPlaceholder]}>
+                      <Ionicons name="person" size={40} color="#94A3B8" />
+                    </View>
+                  );
+                })()}
+              </>
             )}
             <View style={styles.headerText}>
               <Text style={styles.name}>{displayProfile.name || '名前未設定'}</Text>
@@ -295,16 +359,6 @@ export default function ProfileScreen() {
                 onChangeText={setEditBio}
                 placeholder="自己紹介（任意）"
                 multiline
-              />
-            </View>
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>アバター画像URL</Text>
-              <TextInput
-                style={styles.input}
-                value={editAvatarUrl}
-                onChangeText={setEditAvatarUrl}
-                placeholder="https://..."
-                autoCapitalize="none"
               />
             </View>
             <View style={styles.inputGroup}>
@@ -478,10 +532,21 @@ const styles = StyleSheet.create({
     height: 72,
     borderRadius: 36,
   },
+  avatarTouchable: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    overflow: 'hidden',
+  },
   avatarPlaceholder: {
     backgroundColor: '#E2E8F0',
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  avatarTapHint: {
+    fontSize: 10,
+    color: '#94A3B8',
+    marginTop: 2,
   },
   headerText: {
     marginLeft: 16,

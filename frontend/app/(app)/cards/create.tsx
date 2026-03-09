@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Image } from 'react-native';
+import { View, Text, StyleSheet, TextInput, ScrollView, TouchableOpacity, Alert, KeyboardAvoidingView, Platform, Image, Modal, useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../../context/AuthContext';
@@ -8,7 +8,7 @@ import EditableCardPreview from '../../../components/EditableCardPreview';
 import { Ionicons } from '@expo/vector-icons';
 import { API_URL } from '../../../constants/Config';
 import * as ImagePicker from 'expo-image-picker';
-import { STAMPS, getStampLabel, getStampConfig } from '../../../constants/Stamps';
+import { STAMPS, getStampLabel } from '../../../constants/Stamps';
 
 const HEADER_TOP_EXTRA = 12;
 const TAB_BAR_HEIGHT = 84;
@@ -83,6 +83,8 @@ export default function CreateCardScreen() {
   const [step, setStep] = useState<1 | 2>(1);
   const [fontKey, setFontKey] = useState<FontKey>('system');
   const [selectedElementId, setSelectedElementId] = useState<string | null>('name');
+  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [colorPickerHex, setColorPickerHex] = useState('#1E293B');
 
   // Content Fields（初期値は AuthContext、プロフィール取得後に上書き）
   const [content, setContent] = useState({
@@ -140,6 +142,9 @@ export default function CreateCardScreen() {
     showEmail: true,
   });
 
+  const { width: windowWidth } = useWindowDimensions();
+  const contentWidth = windowWidth - 48;
+
   const [layoutElements, setLayoutElements] = useState(DEFAULT_DRAGGABLE_LAYOUT);
   const [previewDragging, setPreviewDragging] = useState(false);
   const handleLayoutChange = useCallback((elements: typeof layoutElements) => {
@@ -174,12 +179,8 @@ export default function CreateCardScreen() {
   const addStamp = useCallback((stampId: string) => {
     setLayoutElements((prev) => {
       const current = prev.filter((e) => e.type === 'stamp').length;
-      if (current >= 5) {
-        Alert.alert('上限', 'スタンプは1枚の名刺につき最大5個までです');
-        return prev;
-      }
       const y = Math.min(78, 6 + current * 10);
-      const next = [
+      return [
         ...prev,
         {
           id: `stamp-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
@@ -191,13 +192,43 @@ export default function CreateCardScreen() {
           height: 10,
           size: 30,
         },
-      ];
-      return next as any;
+      ] as any;
     });
   }, []);
 
-  const deleteSelectedStamp = useCallback(() => {
-    if (!selectedElement || selectedElement.type !== 'stamp') return;
+  type ShapeKind = 'shape_line' | 'shape_circle' | 'shape_triangle' | 'shape_rect' | 'shape_star';
+  const addShape = useCallback((kind: ShapeKind) => {
+    const defaults: Record<ShapeKind, { width: number; height: number }> = {
+      shape_line: { width: 25, height: 2 },
+      shape_circle: { width: 12, height: 12 },
+      shape_triangle: { width: 14, height: 12 },
+      shape_rect: { width: 12, height: 12 },
+      shape_star: { width: 12, height: 12 },
+    };
+    const { width, height } = defaults[kind];
+    setLayoutElements((prev) => {
+      const shapeCount = prev.filter((e) => e.type.startsWith('shape_')).length;
+      const y = Math.min(75, 5 + (shapeCount % 6) * 12);
+      const x = 5 + (shapeCount % 4) * 25;
+      return [
+        ...prev,
+        {
+          id: `shape-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          type: kind,
+          x: Math.min(x, 80),
+          y,
+          width,
+          height,
+          shapeColor: currentTheme.textColor || '#1E293B',
+          shapeAngle: 0,
+        },
+      ] as any;
+    });
+  }, [currentTheme.textColor]);
+
+  const deleteSelectedElement = useCallback(() => {
+    if (!selectedElement) return;
+    if (selectedElement.type !== 'stamp' && !selectedElement.type.startsWith('shape_')) return;
     setLayoutElements((prev) => prev.filter((e) => e.id !== selectedElement.id));
     setSelectedElementId('name');
   }, [selectedElement]);
@@ -467,6 +498,33 @@ export default function CreateCardScreen() {
             </>
           ) : (
             <>
+              {/* プレビュー（上から1番目） */}
+              <Text style={styles.sectionLabel}>プレビュー</Text>
+              <View style={styles.previewContainer}>
+                <EditableCardPreview
+                  theme={currentTheme}
+                  profileData={{
+                    name: content.name,
+                    company: content.company,
+                    title: content.title,
+                    bio: content.bio,
+                    phone: content.phone,
+                    email: content.email,
+                    avatarUrl: content.avatarUrl,
+                    socialLinks: content.socialLinks,
+                  }}
+                  visibilityRules={visibilityRules}
+                  layoutElements={layoutElements}
+                  onLayoutChange={handleLayoutChange}
+                  onElementResize={(id, patch) => setElementPatch(id, patch)}
+                  onDragStateChange={setPreviewDragging}
+                  selectedElementId={selectedElementId}
+                  onSelectElementId={(id) => setSelectedElementId(id)}
+                  cardWidth={contentWidth}
+                />
+              </View>
+
+              {/* 編集（2番目） */}
               <View style={styles.formSection}>
                 <Text style={styles.sectionLabel}>編集</Text>
                 <View style={styles.controlsRow}>
@@ -630,9 +688,62 @@ export default function CreateCardScreen() {
                             </TouchableOpacity>
                           </View>
                         </View>
-                        <TouchableOpacity onPress={deleteSelectedStamp} style={styles.dangerButton}>
+                        <TouchableOpacity onPress={deleteSelectedElement} style={styles.dangerButton}>
                           <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
                           <Text style={styles.dangerButtonText}>このスタンプを削除</Text>
+                        </TouchableOpacity>
+                      </>
+                    ) : null}
+
+                    {/* Shape controls（線・丸・三角・四角・星） */}
+                    {selectedElement.type.startsWith('shape_') ? (
+                      <>
+                        <Text style={styles.controlSubHint}>
+                          プレビュー上で図形を選択すると枠とハンドルが表示されます。角をドラッグするとアスペクト比固定、辺をドラッグするとその方向のみリサイズできます。
+                        </Text>
+                        <View style={styles.controlBlock}>
+                          <Text style={styles.controlLabel}>角度（度）</Text>
+                          <View style={styles.stepperRow}>
+                            <TouchableOpacity
+                              style={styles.stepperButton}
+                              onPress={() =>
+                                setElementPatch(selectedElement.id, {
+                                  shapeAngle: ((selectedElement.shapeAngle ?? 0) - 15 + 360) % 360,
+                                })
+                              }
+                            >
+                              <Text style={styles.stepperButtonText}>−</Text>
+                            </TouchableOpacity>
+                            <Text style={styles.stepperValue}>{Math.round(selectedElement.shapeAngle ?? 0)}°</Text>
+                            <TouchableOpacity
+                              style={styles.stepperButton}
+                              onPress={() =>
+                                setElementPatch(selectedElement.id, {
+                                  shapeAngle: ((selectedElement.shapeAngle ?? 0) + 15) % 360,
+                                })
+                              }
+                            >
+                              <Text style={styles.stepperButtonText}>＋</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                        <View style={styles.controlBlock}>
+                          <Text style={styles.controlLabel}>色</Text>
+                          <TouchableOpacity
+                            onPress={() => {
+                              setColorPickerHex(selectedElement.shapeColor ?? '#1E293B');
+                              setShowColorPicker(true);
+                            }}
+                            style={styles.colorPickerButton}
+                          >
+                            <View style={[styles.colorPickerPreview, { backgroundColor: selectedElement.shapeColor ?? '#1E293B' }]} />
+                            <Text style={styles.colorPickerButtonText}>色を選択（カラーピッカー）</Text>
+                            <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
+                          </TouchableOpacity>
+                        </View>
+                        <TouchableOpacity onPress={deleteSelectedElement} style={styles.dangerButton}>
+                          <Ionicons name="trash-outline" size={18} color="#FFFFFF" />
+                          <Text style={styles.dangerButtonText}>この図形を削除</Text>
                         </TouchableOpacity>
                       </>
                     ) : null}
@@ -640,31 +751,7 @@ export default function CreateCardScreen() {
                 ) : null}
               </View>
 
-              {/* Preview（ドラッグで移動・ピンチでサイズ変更） */}
-              <Text style={styles.sectionLabel}>プレビュー</Text>
-              <View style={styles.previewContainer}>
-                <EditableCardPreview
-                  theme={currentTheme}
-                  profileData={{
-                    name: content.name,
-                    company: content.company,
-                    title: content.title,
-                    bio: content.bio,
-                    phone: content.phone,
-                    email: content.email,
-                    avatarUrl: content.avatarUrl,
-                    socialLinks: content.socialLinks,
-                  }}
-                  visibilityRules={visibilityRules}
-                  layoutElements={layoutElements}
-                  onLayoutChange={handleLayoutChange}
-                  onDragStateChange={setPreviewDragging}
-                  selectedElementId={selectedElementId}
-                  onSelectElementId={(id) => setSelectedElementId(id)}
-                />
-              </View>
-
-              {/* Theme / Font */}
+              {/* デザイン（3番目） */}
               <View style={styles.formSection}>
                 <Text style={styles.sectionLabel}>デザイン</Text>
                 <Text style={styles.controlSubHint}>テーマとフォントを選べます</Text>
@@ -710,11 +797,38 @@ export default function CreateCardScreen() {
                 </View>
               </View>
 
+              {/* 線・図形 */}
+              <View style={styles.formSection}>
+                <Text style={styles.sectionLabel}>線・図形</Text>
+                <Text style={styles.controlSubHint}>
+                  タップで追加。何本・何個でも追加できます。配置はドラッグで移動、選択して大きさ・色・角度を変更できます。
+                </Text>
+                <View style={styles.shapeButtonRow}>
+                  {[
+                    { kind: 'shape_line' as const, label: '線', icon: 'remove-outline' },
+                    { kind: 'shape_circle' as const, label: '丸', icon: 'ellipse-outline' },
+                    { kind: 'shape_triangle' as const, label: '三角', icon: 'triangle-outline' },
+                    { kind: 'shape_rect' as const, label: '四角', icon: 'square-outline' },
+                    { kind: 'shape_star' as const, label: '星', icon: 'star-outline' },
+                  ].map(({ kind, label, icon }) => (
+                    <TouchableOpacity
+                      key={kind}
+                      onPress={() => addShape(kind)}
+                      style={styles.shapeButton}
+                      accessibilityLabel={`図形追加: ${label}`}
+                    >
+                      <Ionicons name={icon as any} size={24} color="#64748B" />
+                      <Text style={styles.shapeButtonLabel}>{label}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
               {/* Stamps */}
               <View style={styles.formSection}>
                 <Text style={styles.sectionLabel}>スタンプ</Text>
                 <Text style={styles.controlSubHint}>
-                  {stampCount} / 5（タップで追加。配置はドラッグで自由に変更できます）
+                  {stampCount} 個（タップで追加。無制限。配置はドラッグで自由に変更できます）
                 </Text>
                 <View style={styles.stampGrid}>
                   {STAMPS.map((s) => (
@@ -736,6 +850,67 @@ export default function CreateCardScreen() {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* カラーピッカーモーダル */}
+      <Modal visible={showColorPicker} transparent animationType="fade">
+        <View style={styles.colorPickerOverlay}>
+          <View style={styles.colorPickerModal}>
+            <Text style={styles.colorPickerTitle}>色を選択</Text>
+            <View style={styles.colorPickerPreviewRow}>
+              <View style={[styles.colorPickerPreviewLarge, { backgroundColor: /^#[0-9A-Fa-f]{6}$/.test(colorPickerHex) ? colorPickerHex : '#1E293B' }]} />
+              <TextInput
+                style={styles.colorPickerHexInput}
+                value={colorPickerHex}
+                onChangeText={(t) => setColorPickerHex(t.startsWith('#') ? t : '#' + t)}
+                placeholder="#000000"
+                placeholderTextColor="#94A3B8"
+                autoCapitalize="none"
+                maxLength={7}
+              />
+            </View>
+            <ScrollView style={styles.colorPickerPresetScroll} contentContainerStyle={styles.colorPickerPresetGrid}>
+              {[
+                '#1E293B', '#334155', '#475569', '#64748B', '#94A3B8', '#CBD5E1', '#F1F5F9', '#FFFFFF',
+                '#0EA5E9', '#0284C7', '#0369A1', '#38BDF8', '#7DD3FC', '#BAE6FD', '#E0F2FE', '#F0F9FF',
+                '#16A34A', '#15803D', '#166534', '#22C55E', '#4ADE80', '#86EFAC', '#BBF7D0', '#DCFCE7',
+                '#E11D48', '#BE123C', '#9F1239', '#F43F5E', '#FB7185', '#FDA4AF', '#FECDD3', '#FFE4E6',
+                '#F59E0B', '#D97706', '#B45309', '#FBBF24', '#FCD34D', '#FDE68A', '#FEF3C7', '#FFFBEB',
+                '#8B5CF6', '#7C3AED', '#6D28D9', '#A78BFA', '#C4B5FD', '#DDD6FE', '#EDE9FE', '#F5F3FF',
+                '#EC4899', '#DB2777', '#BE185D', '#F472B6', '#F9A8D4', '#FBCFE8', '#FCE7F3', '#FDF2F8',
+                '#14B8A6', '#0D9488', '#0F766E', '#2DD4BF', '#5EEAD4', '#99F6E4', '#CCFBF1', '#F0FDFA',
+              ].map((hex) => (
+                <TouchableOpacity
+                  key={hex}
+                  onPress={() => setColorPickerHex(hex)}
+                  style={[
+                    styles.colorPickerPresetDot,
+                    { backgroundColor: hex },
+                    colorPickerHex.toUpperCase() === hex.toUpperCase() && styles.colorPickerPresetDotSelected,
+                  ]}
+                />
+              ))}
+            </ScrollView>
+            <View style={styles.colorPickerActions}>
+              <TouchableOpacity onPress={() => setShowColorPicker(false)} style={styles.colorPickerCancelBtn}>
+                <Text style={styles.colorPickerCancelText}>キャンセル</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  let hex = colorPickerHex.trim();
+                  if (!hex.startsWith('#')) hex = '#' + hex;
+                  if (selectedElementId && /^#[0-9A-Fa-f]{6}$/.test(hex)) {
+                    setElementPatch(selectedElementId, { shapeColor: hex });
+                  }
+                  setShowColorPicker(false);
+                }}
+                style={styles.colorPickerOkBtn}
+              >
+                <Text style={styles.colorPickerOkText}>OK</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -758,6 +933,16 @@ function elementLabel(type: any, el: any) {
       return 'SNS';
     case 'stamp':
       return `スタンプ（${getStampLabel(el?.stampId)}）`;
+    case 'shape_line':
+      return '線';
+    case 'shape_circle':
+      return '丸';
+    case 'shape_triangle':
+      return '三角';
+    case 'shape_rect':
+      return '四角';
+    case 'shape_star':
+      return '星';
     default:
       return String(type || '要素');
   }
@@ -818,6 +1003,7 @@ const styles = StyleSheet.create({
   },
   previewContainer: {
     marginBottom: 32,
+    alignItems: 'center',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
@@ -1048,5 +1234,163 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  shapeButtonRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 12,
+  },
+  shapeButton: {
+    minWidth: 64,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shapeButtonLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#64748B',
+    marginTop: 4,
+  },
+  colorPresetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  colorPresetDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  colorPresetDotSelected: {
+    borderColor: '#1E293B',
+    borderWidth: 3,
+  },
+  colorPickerButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  colorPickerPreview: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    marginRight: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  colorPickerButtonText: {
+    flex: 1,
+    fontSize: 15,
+    color: '#1E293B',
+    fontWeight: '600',
+  },
+  colorPickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  colorPickerModal: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 24,
+    maxHeight: '80%',
+  },
+  colorPickerTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1E293B',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  colorPickerPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 12,
+  },
+  colorPickerPreviewLarge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  colorPickerHexInput: {
+    flex: 1,
+    height: 48,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    fontSize: 16,
+    color: '#1E293B',
+  },
+  colorPickerPresetScroll: {
+    maxHeight: 220,
+  },
+  colorPickerPresetGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    paddingVertical: 8,
+  },
+  colorPickerPresetDot: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  colorPickerPresetDotSelected: {
+    borderColor: '#1E293B',
+    borderWidth: 3,
+  },
+  colorPickerActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 20,
+  },
+  colorPickerCancelBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+  },
+  colorPickerCancelText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  colorPickerOkBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    backgroundColor: '#0EA5E9',
+    alignItems: 'center',
+  },
+  colorPickerOkText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
 });

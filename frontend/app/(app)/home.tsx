@@ -50,9 +50,26 @@ export default function HomeScreen() {
       }
       return v;
     };
+    const rawLayout = parse(raw.layout) ?? raw.layout ?? { elements: [] };
+    const elements = Array.isArray(rawLayout.elements) ? rawLayout.elements : [];
+    // ドラッグレイアウト判定と数値化（APIが文字列で返す場合に対応）
+    const normalizedElements = elements.map((el: any) => {
+      if (el == null || typeof el !== 'object') return el;
+      const num = (v: any) => (v == null ? undefined : typeof v === 'number' ? v : Number(v));
+      return {
+        ...el,
+        x: num(el.x) ?? 0,
+        y: num(el.y) ?? 0,
+        width: num(el.width) ?? 10,
+        height: num(el.height) ?? 10,
+        fontSize: num(el.fontSize),
+        size: num(el.size),
+        shapeAngle: num(el.shapeAngle),
+      };
+    });
     return {
       ...raw,
-      layout: parse(raw.layout) ?? raw.layout ?? { elements: [] },
+      layout: { ...rawLayout, elements: normalizedElements },
       theme: parse(raw.theme) ?? raw.theme ?? {},
       visibilityRules: parse(raw.visibilityRules) ?? raw.visibilityRules ?? {},
       content: parse(raw.content) ?? raw.content ?? {},

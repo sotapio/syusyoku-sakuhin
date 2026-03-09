@@ -1,6 +1,7 @@
 import { View, Text, StyleSheet, Image, TouchableOpacity, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import Svg, { Line, Circle, Rect, Polygon } from 'react-native-svg';
 import { STAMPS } from '../constants/Stamps';
 
 export type CardElement = {
@@ -12,10 +13,13 @@ export type CardElement = {
   id: string;
 };
 
+/** 図形の種類（線・丸・三角・四角・星） */
+export type ShapeKind = 'shape_line' | 'shape_circle' | 'shape_triangle' | 'shape_rect' | 'shape_star';
+
 /** ドラッグで配置する要素。x,y,width,height はカード内の割合（0-100） */
 export type DraggableLayoutElement = {
   id: string;
-  type: 'avatar' | 'name' | 'company' | 'bio' | 'phone' | 'email' | 'socials' | 'stamp';
+  type: 'avatar' | 'name' | 'company' | 'bio' | 'phone' | 'email' | 'socials' | 'stamp' | ShapeKind;
   x: number;
   y: number;
   width: number;
@@ -27,6 +31,10 @@ export type DraggableLayoutElement = {
   shape?: 'circle' | 'rounded' | 'square';
   /** stamp: 参照ID */
   stampId?: string;
+  /** 図形（shape_*）: 色 */
+  shapeColor?: string;
+  /** 図形: 回転角度（度） */
+  shapeAngle?: number;
 };
 
 export const DEFAULT_DRAGGABLE_LAYOUT: DraggableLayoutElement[] = [
@@ -53,6 +61,50 @@ function isDraggableLayout(
   if (!Array.isArray(elements) || elements.length === 0) return false;
   const first = elements[0] as Record<string, unknown>;
   return typeof first.x === 'number' && typeof first.width === 'number';
+}
+
+/** 図形要素の描画（線・丸・三角・四角・星）。親Viewがサイズを持つ想定 */
+function ShapeElement({
+  el,
+  textColor,
+}: {
+  el: DraggableLayoutElement;
+  textColor: string;
+}) {
+  const color = el.shapeColor ?? textColor;
+  const angle = el.shapeAngle ?? 0;
+  const isShape = el.type.startsWith('shape_');
+  if (!isShape) return null;
+
+  const viewBox = '0 0 100 100';
+  const strokeWidth = el.type === 'shape_line' ? 12 : 3;
+
+  return (
+    <View style={[{ flex: 1, transform: [{ rotate: `${angle}deg` }] }]}>
+      <Svg width="100%" height="100%" viewBox={viewBox} preserveAspectRatio="none">
+        {el.type === 'shape_line' && (
+          <Line x1={0} y1={50} x2={100} y2={50} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
+        )}
+        {el.type === 'shape_circle' && (
+          <Circle cx={50} cy={50} r={45} stroke={color} strokeWidth={strokeWidth} fill="transparent" />
+        )}
+        {el.type === 'shape_rect' && (
+          <Rect x={5} y={5} width={90} height={90} stroke={color} strokeWidth={strokeWidth} fill="transparent" />
+        )}
+        {el.type === 'shape_triangle' && (
+          <Polygon points="50,8 92,92 8,92" stroke={color} strokeWidth={strokeWidth} fill="transparent" />
+        )}
+        {el.type === 'shape_star' && (
+          <Polygon
+            points="50,5 61,38 96,38 68,58 79,92 50,72 21,92 32,58 4,38 39,38"
+            stroke={color}
+            strokeWidth={strokeWidth}
+            fill="transparent"
+          />
+        )}
+      </Svg>
+    </View>
+  );
 }
 
 type CardProps = {
@@ -91,8 +143,6 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
         <View style={customLayoutStyles.cardAspectWrap}>
           <View style={customLayoutStyles.cardInner}>
           {draggableElements.map((el) => {
-            const isTextEl = ['name', 'company', 'bio', 'phone', 'email'].includes(el.type);
-            const minWidthPct = isTextEl ? 28 : undefined;
             const avatarSize = el.size || 64;
             const avatarRadius =
               el.shape === 'square' ? 0 : el.shape === 'rounded' ? Math.round(avatarSize * 0.22) : 999;
@@ -107,7 +157,6 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
                   width: `${el.width}%`,
                   height: `${el.height}%`,
                 },
-                minWidthPct != null && { minWidth: `${minWidthPct}%` },
               ]}
             >
               {el.type === 'avatar' && (
@@ -132,47 +181,47 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
                 </Text>
               )}
               {el.type === 'company' && (
-                <Text style={[styles.company, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>
+                <Text style={[styles.company, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12, opacity: 0.85 }]} numberOfLines={1}>
                   {visible.showCompany && profileData?.company ? [profileData.company, profileData?.title].filter(Boolean).join(' | ') : profileData?.title || ''}
                 </Text>
               )}
               {el.type === 'bio' && (
-                <Text style={[styles.bio, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={3}>
+                <Text style={[styles.bio, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12, opacity: 0.9 }]} numberOfLines={4}>
                   {profileData?.bio || ''}
                 </Text>
               )}
               {el.type === 'phone' && visible.showPhone && profileData?.phone && (
-                <TouchableOpacity onPress={() => Linking.openURL(`tel:${profileData.phone}`)} style={styles.infoRow}>
-                  <Ionicons name="call-outline" size={18} color={accentColor} />
+                <TouchableOpacity onPress={() => Linking.openURL(`tel:${profileData.phone}`)} style={customLayoutStyles.infoRow}>
+                  <Ionicons name="call-outline" size={16} color={accentColor} />
                   <Text style={[styles.infoText, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>{profileData.phone}</Text>
                 </TouchableOpacity>
               )}
               {el.type === 'email' && visible.showEmail && profileData?.email && (
-                <TouchableOpacity onPress={() => Linking.openURL(`mailto:${profileData.email}`)} style={styles.infoRow}>
-                  <Ionicons name="mail-outline" size={18} color={accentColor} />
+                <TouchableOpacity onPress={() => Linking.openURL(`mailto:${profileData.email}`)} style={customLayoutStyles.infoRow}>
+                  <Ionicons name="mail-outline" size={16} color={accentColor} />
                   <Text style={[styles.infoText, fontFamilyStyle, { color: textColor, fontSize: el.fontSize || 12 }]} numberOfLines={1}>{profileData.email}</Text>
                 </TouchableOpacity>
               )}
               {el.type === 'socials' && (
-                <View style={styles.socialRow}>
+                <View style={customLayoutStyles.socialRow}>
                   {socials.instagram ? (
                     <TouchableOpacity onPress={() => Linking.openURL(`https://instagram.com/${socials.instagram}`)}>
-                      <Ionicons name="logo-instagram" size={el.size || 22} color={textColor} />
+                      <Ionicons name="logo-instagram" size={el.size || 20} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
                   {socials.x ? (
                     <TouchableOpacity onPress={() => Linking.openURL(`https://x.com/${socials.x}`)}>
-                      <Ionicons name="logo-twitter" size={el.size || 22} color={textColor} />
+                      <Ionicons name="logo-twitter" size={el.size || 20} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
                   {socials.github ? (
                     <TouchableOpacity onPress={() => Linking.openURL(`https://github.com/${socials.github}`)}>
-                      <Ionicons name="logo-github" size={el.size || 22} color={textColor} />
+                      <Ionicons name="logo-github" size={el.size || 20} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
                   {socials.website ? (
                     <TouchableOpacity onPress={() => Linking.openURL(socials.website)}>
-                      <Ionicons name="globe-outline" size={el.size || 22} color={textColor} />
+                      <Ionicons name="globe-outline" size={el.size || 20} color={textColor} />
                     </TouchableOpacity>
                   ) : null}
                 </View>
@@ -195,6 +244,9 @@ function Card({ layout, theme, profileData, visibilityRules, editable = false }:
                     );
                   })()}
                 </View>
+              )}
+              {el.type.startsWith('shape_') && (
+                <ShapeElement el={el} textColor={textColor} />
               )}
             </View>
           );
@@ -402,6 +454,17 @@ const customLayoutStyles = StyleSheet.create({
     height: '100%',
     borderWidth: 2,
     overflow: 'hidden',
+  },
+  // プレビュー(EditableCardPreview)と同じ間隔・スタイル
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  socialRow: {
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
   },
 });
 
