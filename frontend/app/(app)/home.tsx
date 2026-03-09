@@ -13,11 +13,28 @@ const TOP_EXTRA = 16; // ステータスバー下の余白
 const TAB_BAR_HEIGHT = 84; // タブバー基準高さ（_layout と一致）
 const SCROLL_BOTTOM_EXTRA = 28; // タブバー上に十分な余白
 
+type ExchangeItem = {
+  id: string;
+  cardId: string;
+  scannedAt: string;
+  card: {
+    id: string;
+    name: string;
+    layout: any;
+    theme: any;
+    visibilityRules: any;
+    content: any;
+    user?: { profile?: any };
+  };
+};
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { user, token } = useAuth();
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<'mine' | 'received'>('mine');
   const [cards, setCards] = useState<any[]>([]);
+  const [exchanges, setExchanges] = useState<ExchangeItem[]>([]);
   const [refreshing, setRefreshing] = useState(false);
 
   const deleteCard = async (cardId: string) => {
@@ -90,15 +107,46 @@ export default function HomeScreen() {
     }
   };
 
+  const fetchExchanges = async () => {
+    try {
+      const response = await fetch(`${API_URL}/api/exchange`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const text = await response.text();
+      if (!response.ok) {
+        console.warn('Failed to fetch exchanges', response.status, text.slice(0, 100));
+        setExchanges([]);
+        return;
+      }
+      try {
+        const data = JSON.parse(text);
+        if (Array.isArray(data)) {
+          setExchanges(data);
+        } else {
+          setExchanges([]);
+        }
+      } catch (_) {
+        console.warn('Exchanges response was not JSON', text.slice(0, 80));
+        setExchanges([]);
+      }
+    } catch (error) {
+      console.error('Failed to fetch exchanges', error);
+      setExchanges([]);
+    }
+  };
+
   const onRefresh = async () => {
     setRefreshing(true);
-    await fetchCards();
+    await Promise.all([fetchCards(), fetchExchanges()]);
     setRefreshing(false);
   };
 
   useFocusEffect(
     useCallback(() => {
-      if (token) fetchCards();
+      if (token) {
+        fetchCards();
+        fetchExchanges();
+      }
     }, [token])
   );
 
@@ -112,7 +160,22 @@ export default function HomeScreen() {
       
       <View style={[styles.header, { paddingTop: insets.top + TOP_EXTRA }]}>
         <Text style={styles.greeting}>こんにちは、{user?.name}さん</Text>
-        <Text style={styles.subtitle}>あなたの名刺</Text>
+        <Text style={styles.subtitle}>名刺管理</Text>
+      </View>
+
+      <View style={styles.tabBar}>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'mine' && styles.tabActive]}
+          onPress={() => setActiveTab('mine')}
+        >
+          <Text style={[styles.tabText, activeTab === 'mine' && styles.tabTextActive]}>自分の名刺</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'received' && styles.tabActive]}
+          onPress={() => setActiveTab('received')}
+        >
+          <Text style={[styles.tabText, activeTab === 'received' && styles.tabTextActive]}>もらった名刺</Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView 
@@ -122,52 +185,100 @@ export default function HomeScreen() {
         ]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {cards.length === 0 ? (
-          <View style={styles.cardPlaceholder}>
-            <Text style={styles.cardText}>まだ名刺が作成されていません</Text>
-            <TouchableOpacity style={styles.createButton} onPress={() => router.push('/(app)/cards/create')}>
-              <Text style={styles.createButtonText}>+ 名刺を作成</Text>
-            </TouchableOpacity>
-          </View>
+        {activeTab === 'mine' ? (
+          <>
+            {cards.length === 0 ? (
+              <View style={styles.cardPlaceholder}>
+                <Text style={styles.cardText}>まだ名刺が作成されていません</Text>
+                <TouchableOpacity style={styles.createButton} onPress={() => router.push('/(app)/cards/create')}>
+                  <Text style={styles.createButtonText}>+ 名刺を作成</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              cards.map((card) => (
+                <View key={card.id} style={styles.cardWrapper}>
+                  <View style={styles.cardLabel}>
+                    <Text style={styles.cardName}>{card.name}</Text>
+                    <TouchableOpacity onPress={() => deleteCard(card.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                      <Ionicons name="trash-outline" size={20} color="#EF4444" />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.cardAspectWrapper}>
+                    <Card
+                      layout={card.layout}
+                      theme={card.theme}
+                      visibilityRules={card.visibilityRules}
+                      profileData={{
+                        name: card.content?.name ?? user?.name ?? '',
+                        company: card.content?.company ?? '',
+                        title: card.content?.title ?? '',
+                        bio: card.content?.bio ?? '',
+                        phone: card.content?.phone ?? '',
+                        email: card.content?.email ?? user?.email ?? '',
+                        avatarUrl: card.content?.avatarUrl ?? null,
+                        socialLinks: {
+                          instagram: card.content?.socialLinks?.instagram ?? '',
+                          x: card.content?.socialLinks?.x ?? '',
+                          github: card.content?.socialLinks?.github ?? '',
+                          website: card.content?.socialLinks?.website ?? '',
+                        },
+                      }}
+                    />
+                  </View>
+                </View>
+              ))
+            )}
+            {cards.length > 0 && (
+              <TouchableOpacity style={[styles.createButton, { alignSelf: 'center', marginTop: 20 }]} onPress={() => router.push('/(app)/cards/create')}>
+                <Text style={styles.createButtonText}>+ 新しい名刺を作成</Text>
+              </TouchableOpacity>
+            )}
+          </>
         ) : (
-          cards.map((card) => (
-            <View key={card.id} style={styles.cardWrapper}>
-              <View style={styles.cardLabel}>
-                 <Text style={styles.cardName}>{card.name}</Text>
-                 <TouchableOpacity onPress={() => deleteCard(card.id)} hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
-                   <Ionicons name="trash-outline" size={20} color="#EF4444" />
-                 </TouchableOpacity>
+          <>
+            {exchanges.length === 0 ? (
+              <View style={styles.cardPlaceholder}>
+                <Text style={styles.cardText}>まだ受け取った名刺はありません</Text>
+                <Text style={styles.cardSubtext}>交換画面でQRコードをスキャンするとここに追加されます</Text>
               </View>
-              <View style={styles.cardAspectWrapper}>
-              <Card 
-                layout={card.layout} 
-                theme={card.theme} 
-                visibilityRules={card.visibilityRules}
-                profileData={{
-                  name: card.content?.name ?? user?.name ?? '',
-                  company: card.content?.company ?? '',
-                  title: card.content?.title ?? '',
-                  bio: card.content?.bio ?? '',
-                  phone: card.content?.phone ?? '',
-                  email: card.content?.email ?? user?.email ?? '',
-                  avatarUrl: card.content?.avatarUrl ?? null,
+            ) : (
+              exchanges.map((ex) => {
+                const card = normalizeCard(ex.card);
+                const ownerProfile = ex.card.user?.profile;
+                const content = card.content || {};
+                const profileData = {
+                  name: content.name ?? ownerProfile?.name ?? '',
+                  company: content.company ?? ownerProfile?.company ?? '',
+                  title: content.title ?? '',
+                  bio: content.bio ?? ownerProfile?.bio ?? '',
+                  phone: content.phone ?? ownerProfile?.phone ?? '',
+                  email: content.email ?? '',
+                  avatarUrl: content.avatarUrl ?? ownerProfile?.avatarUrl ?? null,
                   socialLinks: {
-                    instagram: card.content?.socialLinks?.instagram ?? '',
-                    x: card.content?.socialLinks?.x ?? '',
-                    github: card.content?.socialLinks?.github ?? '',
-                    website: card.content?.socialLinks?.website ?? '',
+                    instagram: content.socialLinks?.instagram ?? ownerProfile?.socialLinks?.instagram ?? '',
+                    x: content.socialLinks?.x ?? ownerProfile?.socialLinks?.x ?? '',
+                    github: content.socialLinks?.github ?? ownerProfile?.socialLinks?.github ?? '',
+                    website: content.socialLinks?.website ?? ownerProfile?.socialLinks?.website ?? '',
                   },
-                }}
-              />
-              </View>
-            </View>
-          ))
-        )}
-        
-        {cards.length > 0 && (
-           <TouchableOpacity style={[styles.createButton, { alignSelf: 'center', marginTop: 20 }]} onPress={() => router.push('/(app)/cards/create')}>
-              <Text style={styles.createButtonText}>+ 新しい名刺を作成</Text>
-            </TouchableOpacity>
+                };
+                return (
+                  <View key={ex.id} style={styles.cardWrapper}>
+                    <View style={styles.cardLabel}>
+                      <Text style={styles.cardName}>{card.name}</Text>
+                    </View>
+                    <View style={styles.cardAspectWrapper}>
+                      <Card
+                        layout={card.layout}
+                        theme={card.theme}
+                        visibilityRules={card.visibilityRules}
+                        profileData={profileData}
+                      />
+                    </View>
+                  </View>
+                );
+              })
+            )}
+          </>
         )}
       </ScrollView>
     </View>
@@ -199,6 +310,36 @@ const styles = StyleSheet.create({
     color: '#64748B',
     marginTop: 4,
   },
+  tabBar: {
+    flexDirection: 'row',
+    marginHorizontal: 24,
+    marginBottom: 20,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 4,
+  },
+  tab: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderRadius: 10,
+  },
+  tabActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  tabText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#64748B',
+  },
+  tabTextActive: {
+    color: '#1E293B',
+  },
   content: {
     paddingHorizontal: 24,
     paddingBottom: 40,
@@ -217,6 +358,12 @@ const styles = StyleSheet.create({
   cardText: {
     color: '#94A3B8',
     marginBottom: 16,
+  },
+  cardSubtext: {
+    fontSize: 13,
+    color: '#94A3B8',
+    textAlign: 'center',
+    paddingHorizontal: 24,
   },
   createButton: {
     backgroundColor: '#0EA5E9',

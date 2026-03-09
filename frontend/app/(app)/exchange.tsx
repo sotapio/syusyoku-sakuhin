@@ -49,12 +49,56 @@ export default function ExchangeScreen() {
     }
   };
 
-  const handleBarCodeScanned = ({ type, data }: { type: string; data: string }) => {
+  const extractCardIdFromUrl = (data: string): string | null => {
+    const trimmed = (data || '').trim();
+    const cajucaMatch = trimmed.match(/^cajuca:\/\/card\/([a-f0-9-]+)/i);
+    if (cajucaMatch) return cajucaMatch[1];
+    const httpsMatch = trimmed.match(/cajuca\.app\/card\/([a-f0-9-]+)/i);
+    if (httpsMatch) return httpsMatch[1];
+    return null;
+  };
+
+  const handleBarCodeScanned = async ({ data }: { type: string; data: string }) => {
     setScanned(true);
-    Alert.alert('スキャン完了', `データ: ${data}`, [
-      { text: 'OK', onPress: () => setScanned(false) }
-    ]);
-    // TODO: Parse URL (e.g., cajuca://card/uuid) and fetch card details
+    const cardId = extractCardIdFromUrl(data);
+    if (!cardId) {
+      Alert.alert('読み取りました', '名刺のQRコードではありません', [
+        { text: 'OK', onPress: () => setScanned(false) },
+      ]);
+      return;
+    }
+    if (!token) {
+      Alert.alert('エラー', 'ログインしてください', [
+        { text: 'OK', onPress: () => setScanned(false) },
+      ]);
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/api/exchange/connect`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ cardId }),
+      });
+      const result = await res.json().catch(() => ({}));
+      if (res.ok) {
+        const msg = result.message === '既に交換済みです' ? 'この名刺は既にもらった名刺に登録されています' : '名刺を受け取りました。名刺管理の「もらった名刺」で確認できます';
+        Alert.alert('完了', msg, [
+          { text: 'OK', onPress: () => setScanned(false) },
+        ]);
+      } else {
+        const msg = result.error || '名刺の受け取りに失敗しました';
+        Alert.alert('エラー', msg, [
+          { text: 'OK', onPress: () => setScanned(false) },
+        ]);
+      }
+    } catch (e) {
+      Alert.alert('エラー', '通信に失敗しました', [
+        { text: 'OK', onPress: () => setScanned(false) },
+      ]);
+    }
   };
 
   const handleShareLink = async () => {
